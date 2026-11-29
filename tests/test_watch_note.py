@@ -78,11 +78,11 @@ class CheckNote(unittest.TestCase):
         s = {}
         self.assertTrue(self.run_check(s, lambda u: NOW - 40 * H))
         self.assertEqual(s["note"], "stall")
-        self.assertFalse(self.run_check(s, lambda u: NOW - 41 * H))  # 継続中は再通知しない
-        self.assertEqual(len(self.sent), 1)
+        self.assertFalse(self.run_check(s, lambda u: NOW - 41 * H))  # 継続中は再通知しない（旗は最初の1回だけ）
         self.assertFalse(self.run_check(s, lambda u: NOW - 1 * H))
         self.assertEqual(s["note"], "ok")
-        self.assertIn("再開", self.sent[-1])
+        # 2026-11-29〜 note の停止・再開は LINE に送らない（知らせは旗→GitHub の失敗メール）
+        self.assertEqual(self.sent, [])
 
     def test_fetch_errors_alert_after_six(self):
         def boom(u):
@@ -138,8 +138,8 @@ class MainKeepsNoteState(unittest.TestCase):
         self.assertEqual((s["status"], s.get("note")), ("down", "stall"))
         s = self.run_main(60)
         self.assertEqual((s["status"], s.get("note")), ("up", "stall"))
-        # 見張る note は NOTE_TARGETS の数だけ。どれも40時間止まり＝アカウントごとに1回ずつ（二重通知なし）
-        self.assertEqual(len([m for m in self.sent if "note" in m and "🔴" in m]), len(watch.NOTE_TARGETS))
+        # 2026-11-29〜 note の停止は LINE に送らない（PC の停止・復帰の LINE は残る）
+        self.assertEqual([m for m in self.sent if "note" in m], [])
         self.assertEqual(s.get("note_nightbiz"), "stall")
 
 
@@ -177,8 +177,12 @@ class NightbizTarget(unittest.TestCase):
         self.assertEqual(asked, ["nightbiz_lab"])
         self.assertEqual(s.get("note_nightbiz"), "stall")
         self.assertNotIn("note", s)               # 二日酔いラボの状態に混ざらない
-        self.assertIn("ナイトビジネスラボ", self.sent[0])
-        self.assertIn("nightbiz-note-*.log", self.sent[0])
+        # 知らせは LINE でなく旗（→GitHub の失敗メール）。旗の文面にアカウント名とログの場所が載る
+        self.assertEqual(self.sent, [])
+        with open(watch.ALERT_FLAG, encoding="utf-8") as f:
+            flag = f.read()
+        self.assertIn("ナイトビジネスラボ", flag)
+        self.assertIn("nightbiz-note-*.log", flag)
         # 取得失敗の回数も別に数える
         def boom(u):
             raise OSError("x")

@@ -172,17 +172,16 @@ def check_note(state, now, target=NOTE_TARGETS[0], fetch=note_latest_publish):
     if status != "ok" and prev == "ok":
         state[k] = status
         state[f"{k}_since"] = now
+        # 2026-11-29 まこつ「大事なもの以外は全部メールで」: note の停止は LINE に送らない。
+        #   旗だけ立てる＝最後のステップがジョブを赤くし、GitHub の失敗メールが届く（本文は旗ファイルの中身＝下の why）
         with open(ALERT_FLAG, "a", encoding="utf-8") as f:
-            f.write(why + "\n")
-        try:
-            line(f"🔴 {why}\n→ サブPCのログ C:\\Users\\info\\sub-jobs\\logs\\{target['log']}-*.log と LINE の失敗通知を確認してください。")
-        except Exception as e:  # noqa: BLE001
-            print(f"::warning::LINE 通知失敗（GitHub の失敗メールで代替）: {e}")
+            f.write(f"{why}（サブPCのログ C:\\Users\\info\\sub-jobs\\logs\\{target['log']}-*.log を確認）\n")
     elif status == "ok" and prev != "ok":
         hours = (now - state.get(f"{k}_since", now)) // 3600
         state[k] = "ok"
         state.pop(f"{k}_since", None)
-        line(f"✅ note（{label}）の公開が再開しました（止まっていた時間 約{hours}時間）。")
+        # 再開の知らせも LINE に送らない（同上）。記録は Actions のログだけ
+        print(f"✅ note（{label}）の公開が再開しました（止まっていた時間 約{hours}時間）。")
 
 
 def main():
