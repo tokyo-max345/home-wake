@@ -79,17 +79,16 @@ class CheckOutreachTransitions(unittest.TestCase):
         self.run_with(f"{now - 3 * 3600}|0|0|0|1", now, st)
         self.assertEqual(st["outreach"], "down")
         self.assertTrue(os.path.exists(watch.ALERT_FLAG), "新しい異常でジョブを赤くする旗")
-        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(len(self.sent), 0, "営業ロボの停止は LINE に送らない（旗→GitHub の失敗メール）")
         os.remove(watch.ALERT_FLAG)
         # 続いている間は再通知しない・旗も立てない
         self.run_with(f"{now - 4 * 3600}|0|0|0|1", now + 3600, st)
-        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(len(self.sent), 0)
         self.assertFalse(os.path.exists(watch.ALERT_FLAG))
         # 復帰で1回
         self.run_with(f"{now + 7200}|{now + 7000}|0|3|1", now + 7300, st)
         self.assertEqual(st["outreach"], "ok")
-        self.assertEqual(len(self.sent), 2)
-        self.assertIn("復帰", self.sent[1])
+        self.assertEqual(len(self.sent), 0, "復帰も LINE に送らない")
         json.dumps(st)  # state.json に保存できる
 
     def test_missing_or_broken_seen_is_alerted_not_ignored(self):
@@ -98,7 +97,9 @@ class CheckOutreachTransitions(unittest.TestCase):
         self.run_with("", now, st)
         self.assertEqual(st["outreach"], "down")
         self.assertTrue(os.path.exists(watch.ALERT_FLAG))
-        self.assertIn("監視データが読めません", self.sent[0])
+        with open(watch.ALERT_FLAG, encoding="utf-8") as f:
+            self.assertIn("監視データが読めません", f.read())
+        self.assertEqual(self.sent, [])
 
     def test_line_failure_still_raises_flag_and_saves_state(self):
         def boom(_):

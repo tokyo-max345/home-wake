@@ -64,6 +64,14 @@ OUTREACH_DOWN_AFTER = 2 * 60 * 60  # 営業ロボの応答が途絶えて「止�
 ALERT_FLAG = "alert.flag"          # 新しく異常になった回だけ作る（追記＝同じ回の複数の異常を全部残す） → 最後のステップがジョブを赤くする（GitHub の失敗メール）
 
 
+def alert(text):
+    """緊急でない異常の知らせ。2026-12-03 まこつ「緊急以外は全部メールで」: LINE でなく旗を立てる
+    ＝最後のステップがジョブを赤くし、GitHub の失敗メールが届く（Actions からは自前 SMTP が使えない）。"""
+    print(text)
+    with open(ALERT_FLAG, "a", encoding="utf-8") as f:
+        f.write(text + "\n")
+
+
 def judge_outreach(seen, now):
     """営業ロボ（outreach-engine）の状態を返す: ("ok"|"down"|"stall"|"unknown", 説明)。
 
@@ -101,15 +109,13 @@ def check_outreach(state, now):
         # 先に旗を立てる: LINE が枠切れ(429)でも GitHub の失敗メールで必ず届く
         with open(ALERT_FLAG, "a", encoding="utf-8") as f:
             f.write(why + "\n")
-        try:
-            line(f"🔴 {why}\n→ 送信PCで docker と crawler のログを確認してください。")
-        except Exception as e:  # noqa: BLE001 — 本文は line() が ::error で出している。状態は保存して二重通知しない
-            print(f"::warning::LINE 通知失敗（GitHub の失敗メールで代替）: {e}")
+        # 2026-12-03 まこつ「緊急以外は全部メールで」: 営業ロボの停止は LINE に送らない（旗→ジョブが赤＝GitHub の失敗メール）
+        print(f"🔴 {why}（送信PCで docker と crawler のログを確認）")
     elif status == "ok" and prev != "ok":
         mins = (now - state.get("outreach_since", now)) // 60
         state["outreach"] = "ok"
         state.pop("outreach_since", None)
-        line(f"✅ 営業ロボが復帰しました（異常だった時間 約{mins}分）。")
+        print(f"✅ 営業ロボが復帰しました（異常だった時間 約{mins}分）。")  # 復帰も LINE に送らない（記録は Actions のログ）
     elif status != "ok" and status != prev:
         state["outreach"] = status  # down⇔stall の切替は記録だけ（通知は最初の1回）
 
@@ -211,15 +217,15 @@ def main():
         print("起動信号を送信")
         if state["status"] != "down":
             state = {"status": "down", "since": now, "last_seen": last, "still_notified": False}
-            line(f"🖥 デスクトップが応答なし（最後の応答 {hhmm(last)}）。起動信号を送りました。5分ごとに送り続けます。")
+            alert(f"🖥 デスクトップが応答なし（最後の応答 {hhmm(last)}）。起動信号を送りました。5分ごとに送り続けます。")
         elif not state.get("still_notified") and now - state["since"] > STILL_DOWN_AFTER:
             state["still_notified"] = True
-            line(f"🖥 デスクトップが {hhmm(state['since'])} から起きません。起動信号では戻らない状態です"
-                 "（コンセント・電源ボタン・ルーターを確認）。")
+            alert(f"🖥 デスクトップが {hhmm(state['since'])} から起きません。起動信号では戻らない状態です"
+                  "（コンセント・電源ボタン・ルーターを確認）。")
     elif state["status"] == "down":
         mins = (now - state.get("last_seen", state["since"])) // 60
         state = {"status": "up", "since": now}
-        line(f"✅ デスクトップが復帰しました（止まっていた時間 約{mins}分）。")
+        print(f"✅ デスクトップが復帰しました（止まっていた時間 約{mins}分）。")  # 復帰も LINE に送らない
 
     for k, v in keep.items():
         state.setdefault(k, v)

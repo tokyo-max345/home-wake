@@ -27,8 +27,6 @@ jobs:
           HOME_HOST: ${{ secrets.HOME_HOST }}
           WAKE_PORT: ${{ secrets.WAKE_PORT }}
           DESKTOP_MAC: ${{ secrets.DESKTOP_MAC }}
-          NOTIFY_LINE_TOKEN: ${{ secrets.NOTIFY_LINE_TOKEN }}
-          NOTIFY_LINE_TO: ${{ secrets.NOTIFY_LINE_TO }}
         run: python3 scripts/watch.py
       - name: save state (only when changed)
         run: |
